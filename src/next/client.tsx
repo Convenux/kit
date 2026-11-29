@@ -60,6 +60,22 @@ export function createI18n(loaders: Loaders) {
   return { I18nProvider, useI18n, LanguageSwitch };
 }
 
+const URL_PROPERTIES = ["$current_url", "$referrer", "$initial_current_url", "$initial_referrer"];
+
+/** Link-only pages carry a secret `?key=`: keep the address and the `utm_*` campaign, drop the rest. */
+function withoutSecrets(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    const url = new URL(value);
+    const campaign = [...url.searchParams].filter(([name]) => name.startsWith("utm_"));
+    url.search = new URLSearchParams(campaign).toString();
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return value;
+  }
+}
+
 /**
  * Cookieless PostHog: nothing stored on the visitor's device, nobody identified,
  * no autocapture. Off without NEXT_PUBLIC_POSTHOG_KEY. The library loads only then.
@@ -76,6 +92,12 @@ export function PostHogInit({ apiKey, host }: { apiKey: string | undefined; host
         autocapture: false,
         capture_pageview: "history_change",
         capture_pageleave: true,
+        before_send: (event) => {
+          for (const bag of [event.properties, event.$set, event.$set_once]) {
+            for (const name of URL_PROPERTIES) if (bag?.[name]) bag[name] = withoutSecrets(bag[name]);
+          }
+          return event;
+        },
       });
     });
   }, [apiKey, host]);
