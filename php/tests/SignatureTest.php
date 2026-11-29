@@ -11,10 +11,23 @@ final class SignatureTest extends TestCase
 {
     public function test_signs_and_verifies_the_shared_vectors_as_the_typescript_side_does(): void
     {
-        foreach (json_decode((string) file_get_contents(__DIR__.'/../../fixtures/signature.json'), true) as $v) {
+        foreach ($this->fixtures()['valid'] as $v) {
             $this->assertSame($v['header'], Signature::sign($v['body'], $v['secret'], $v['timestamp']));
             $this->assertTrue(Signature::verify($v['header'], $v['body'], $v['secret'], now: $v['timestamp']));
         }
+    }
+
+    public function test_rejects_every_shared_reject_vector_as_the_typescript_side_does(): void
+    {
+        foreach ($this->fixtures()['reject'] as $v) {
+            $this->assertFalse(Signature::verify($v['header'], $v['body'], $v['secret'], now: $v['now']), $v['name']);
+        }
+    }
+
+    /** @return array{valid: list<array<string, mixed>>, reject: list<array<string, mixed>>} */
+    private function fixtures(): array
+    {
+        return json_decode((string) file_get_contents(__DIR__.'/../../fixtures/signature.json'), true);
     }
 
     public function test_rejects_a_changed_body_another_secret_a_stale_timestamp_and_garbage(): void

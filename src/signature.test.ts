@@ -5,7 +5,16 @@ import { it } from "node:test";
 import { sign, verify } from "./signature.ts";
 
 type Vector = { secret: string; timestamp: number; body: string; header: string };
-const vectors = JSON.parse(readFileSync(new URL("../fixtures/signature.json", import.meta.url), "utf8")) as Vector[];
+type Rejected = { name: string; secret: string; body: string; header: string; now: number };
+const { valid: vectors, reject } = JSON.parse(
+  readFileSync(new URL("../fixtures/signature.json", import.meta.url), "utf8"),
+) as { valid: Vector[]; reject: Rejected[] };
+
+it("rejects every shared reject vector, as the PHP side does", async () => {
+  for (const { name, secret, body, header, now } of reject) {
+    assert.equal(await verify(header, body, secret, { now }), false, name);
+  }
+});
 
 it("signs and verifies the shared vectors, as the PHP side does", async () => {
   for (const { secret, timestamp, body, header } of vectors) {
