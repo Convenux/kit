@@ -1,7 +1,6 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import posthog from "posthog-js";
 import { createContext, use, useEffect, useMemo, type ReactNode } from "react";
 
 import { type Catalog, type I18n, isLanguage, type Language, LANGUAGES, NAMES, translator } from "../i18n.ts";
@@ -63,18 +62,21 @@ export function createI18n(loaders: Loaders) {
 
 /**
  * Cookieless PostHog: nothing stored on the visitor's device, nobody identified,
- * no autocapture. Off without NEXT_PUBLIC_POSTHOG_KEY.
+ * no autocapture. Off without NEXT_PUBLIC_POSTHOG_KEY. The library loads only then.
  */
 export function PostHogInit({ apiKey, host }: { apiKey: string | undefined; host?: string }) {
   useEffect(() => {
-    if (!apiKey || posthog.__loaded) return;
-    posthog.init(apiKey, {
-      api_host: host ?? "https://eu.i.posthog.com",
-      cookieless_mode: "always",
-      person_profiles: "identified_only",
-      autocapture: false,
-      capture_pageview: "history_change",
-      capture_pageleave: true,
+    if (!apiKey) return;
+    void import("posthog-js").then(({ default: posthog }) => {
+      if (posthog.__loaded) return;
+      posthog.init(apiKey, {
+        api_host: host ?? "https://eu.i.posthog.com",
+        cookieless_mode: "always",
+        person_profiles: "identified_only",
+        autocapture: false,
+        capture_pageview: "history_change",
+        capture_pageleave: true,
+      });
     });
   }, [apiKey, host]);
   return null;
