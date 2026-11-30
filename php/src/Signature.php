@@ -26,9 +26,13 @@ final class Signature
             [$name, $value] = array_pad(explode('=', trim($pair), 2), 2, '');
             $parts[$name] = $value;
         }
-        $timestamp = (int) ($parts['t'] ?? 0);
+        $raw = $parts['t'] ?? '';
         $given = $parts['v1'] ?? '';
-        if ($timestamp <= 0 || $given === '' || abs(($now ?? time()) - $timestamp) > $tolerance) {
+        if (! ctype_digit($raw) || ! preg_match('/^[0-9a-f]{64}$/i', $given)) {
+            return false;
+        }
+        $timestamp = (int) $raw;
+        if ($timestamp <= 0 || abs(($now ?? time()) - $timestamp) > $tolerance) {
             return false;
         }
 

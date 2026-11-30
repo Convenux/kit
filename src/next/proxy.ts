@@ -25,7 +25,7 @@ export function languageProxy(request: NextRequest): NextResponse {
     return response;
   };
 
-  if (first === "en") return keep(away(request, pathname.slice(3) || "/"), "en");
+  if (first === "en") return keep(away(request, `/${pathname.slice(3).replace(/^[/\\]+/, "")}`), "en");
   if (isLanguage(first)) return keep(NextResponse.next(), first);
 
   const kept = request.cookies.get("lang")?.value;
