@@ -5,7 +5,9 @@
     "license": "proprietary",
     "require": {
         "php": "^8.4",
+        "illuminate/cache": "^13.0",
         "illuminate/database": "^13.0",
+        "illuminate/hashing": "^13.0",
         "illuminate/http": "^13.0",
         "laravel/socialite": "^5.0"
     },
