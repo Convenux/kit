@@ -116,4 +116,24 @@ final class Resolver
 
         return true;
     }
+
+    /**
+     * Stop signing in with a provider. False, changing nothing, when it is the last way in:
+     * no other provider and no password. True when removed, or when it was never linked.
+     */
+    public static function unlink(Model $user, string $provider): bool
+    {
+        return $user->getConnection()->transaction(function () use ($user, $provider): bool {
+            // Locked, so two removals at once cannot each leave the other as the last way in.
+            $fresh = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->first();
+            $accounts = SocialAccount::query()->where('user_id', $user->getKey());
+            $others = (clone $accounts)->where('provider', '!=', $provider)->exists();
+            if (! $others && $fresh?->password === null && (clone $accounts)->where('provider', $provider)->exists()) {
+                return false;
+            }
+            $accounts->where('provider', $provider)->delete();
+
+            return true;
+        });
+    }
 }

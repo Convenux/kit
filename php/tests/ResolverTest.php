@@ -33,6 +33,7 @@ final class ResolverTest extends TestCase
             $t->string('name')->nullable();
             $t->string('email')->nullable()->unique();
             $t->timestamp('email_verified_at')->nullable();
+            $t->string('password')->nullable();
             $t->string('avatar_url')->nullable();
             $t->boolean('avatar_custom')->default(false);
             $t->timestamps();
@@ -96,5 +97,20 @@ final class ResolverTest extends TestCase
         $this->assertFalse(Resolver::link($ada->id, 'google', 'g3', null));
         $this->assertTrue(Resolver::link($ada->id, 'google', 'g1', null));
         $this->assertTrue(Resolver::link($bob->id, 'discord', 'd1', 'bob'));
+    }
+
+    public function test_unlink_keeps_the_last_way_in_and_counts_a_password_as_one(): void
+    {
+        $ada = Resolver::resolve('google', 'g1', null, 'Ada', null, null);
+        Resolver::link($ada->id, 'discord', 'd1', null);
+
+        $this->assertTrue(Resolver::unlink($ada, 'github'));
+        $this->assertTrue(Resolver::unlink($ada, 'discord'));
+        $this->assertFalse(Resolver::unlink($ada, 'google'));
+        $this->assertSame(['google'], SocialAccount::query()->pluck('provider')->all());
+
+        $ada->forceFill(['password' => 'a-hash'])->save();
+        $this->assertTrue(Resolver::unlink($ada, 'google'));
+        $this->assertSame(0, SocialAccount::query()->count());
     }
 }

@@ -27,6 +27,16 @@ final class PasswordSignIn
 
     private const int CODE_LIFETIME = 15 * 60;
 
+    /**
+     * Why the last verify() returned null: `invalid_code` (wrong, $triesLeft more allowed),
+     * `code_expired` (expired, used or never sent) or `code_spent` (all tries used). Null
+     * after a success. None of them says whether the address has an account.
+     */
+    public private(set) ?string $refusal = null;
+
+    /** With `invalid_code`: how many more tries this code takes. 0 otherwise. */
+    public private(set) int $triesLeft = 0;
+
     public function __construct(private Cache $cache, private Hasher $hash) {}
 
     /** The account this email and password sign in to, or null. */
@@ -68,14 +78,19 @@ final class PasswordSignIn
         return $code;
     }
 
-    /** With the right code: the account, created or given this password. Otherwise null. */
+    /** With the right code: the account, created or given this password. Otherwise null, and $refusal says why. */
     public function verify(string $email, string $code, string $password, ?string $name = null): ?Model
     {
         $email = trim($email);
         $codeKey = $this->key('code', $email);
         $triesKey = $this->key('tries', $email);
+        $this->refusal = null;
+        $this->triesLeft = 0;
         $stored = $this->cache->get($codeKey);
         if ($stored === null) {
+            // The try count outlives a spent code until the code would have expired.
+            $this->refusal = $this->cache->get($triesKey, 0) >= self::MAX_TRIES ? 'code_spent' : 'code_expired';
+
             return null;
         }
         // Counted before comparing, atomically, so parallel guesses cannot pass the limit.
@@ -83,6 +98,10 @@ final class PasswordSignIn
         if ($tries > self::MAX_TRIES || ! hash_equals($stored, hash('sha256', $code))) {
             if ($tries >= self::MAX_TRIES) {
                 $this->cache->forget($codeKey);
+                $this->refusal = 'code_spent';
+            } else {
+                $this->refusal = 'invalid_code';
+                $this->triesLeft = self::MAX_TRIES - $tries;
             }
 
             return null;
@@ -111,9 +130,41 @@ final class PasswordSignIn
         });
     }
 
-    private function key(string $what, string $email): string
+    /**
+     * Change a password with the current one. False when the account has no password, the
+     * current one is wrong, or 10 wrong ones in 15 minutes locked this user out. On success:
+     * the new hash, a new `remember_token` (sign the kept session in again for a cookie that
+     * matches) and the user's web sessions deleted, all but $keepSession (a `sessions` id).
+     * The caller checks the new password's rules first, and deletes API and push tokens.
+     */
+    public function change(Model $user, string $current, string $password, ?string $keepSession = null): bool
     {
-        return "password-sign-in:{$what}:".hash('sha256', mb_strtolower($email));
+        $failures = $this->key('change-failures', (string) $user->getKey());
+        if ($this->cache->get($failures, 0) >= self::MAX_FAILURES) {
+            return false;
+        }
+        $hash = $user->password;
+        // As attempt(): one check either way, so having no password answers as slowly.
+        if (! $this->hash->check($current, $hash ?? $this->dummy()) || $hash === null) {
+            $this->count($failures, self::FAILURE_WINDOW);
+
+            return false;
+        }
+        $this->cache->forget($failures);
+
+        $hashed = $this->hash->make($password);
+        $user->getConnection()->transaction(function () use ($user, $hashed, $keepSession): void {
+            $user->forceFill(['password' => $hashed, 'remember_token' => Str::random(60)])->save();
+            $user->getConnection()->table('sessions')->where('user_id', $user->getKey())
+                ->when($keepSession !== null, fn ($q) => $q->where('id', '!=', $keepSession))->delete();
+        });
+
+        return true;
+    }
+
+    private function key(string $what, string $who): string
+    {
+        return "password-sign-in:{$what}:".hash('sha256', mb_strtolower($who));
     }
 
     /** One more in a window that starts at the first. */

@@ -34,9 +34,11 @@ Required straight from this repository:
 - `Convenux\Kit\Identity\Resolver` — who is signing in: the linked identity, else the account
   with the same verified email, else a new one. Both the platform API and the app API sign
   people into the same `users` table through it.
+  `link()` adds a provider; `unlink()` removes one unless it is the last way in.
 - `Convenux\Kit\Identity\IsAccount` (on each app's `User`), `SocialAccount`, `VerifiedEmail`.
 - `Convenux\Kit\Identity\PasswordSignIn` — email and password: `attempt()`, `code()` for the app to
-  mail, `verify()` that creates the account or sets its password only once the code is right.
+  mail, `verify()` that creates the account or sets its password only once the code is right
+  (`$refusal` and `$triesLeft` say why it was not), `change()` with the current password.
 - `Convenux\Kit\Http\Etag` — an ETag from the body, and the 304.
 - `Convenux\Kit\Http\Proxies::TRUSTED` — Cloudflare's ranges and Docker's private ones, for `trustProxies()`.
 - `Convenux\Kit\Http\SingleValues` — middleware refusing a query parameter sent as a list (`q[]=x`) with a 422.
